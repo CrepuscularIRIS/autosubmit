@@ -86,6 +86,7 @@ def _attach_file(file_path: Path, message: MIMEMultipart) -> None:
             message='An error has occurred while attaching log files to a warning email about remote_platforms',
             trace=str(e))
 
+
 def _generate_message_text(
         exp_id: str,
         job_name: str,
