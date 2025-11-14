@@ -28,7 +28,7 @@ from contextlib import suppress
 from datetime import timedelta
 from pathlib import Path
 from threading import Thread
-from typing import Optional, TYPE_CHECKING
+from typing import List, Optional, TYPE_CHECKING
 
 from bscearth.utils.date import sum_str_hours
 
@@ -88,6 +88,7 @@ class JobPackageBase(object):
             for job in jobs:
                 if job._platform.name != self._platform.name or job.platform is None:
                     raise Exception('Only one valid platform per package')
+                # TODO: [ENGINES] Here I could assign the wrapper method to the jobs in the package
         except IndexError:
             raise Exception('No jobs given')
         self.fail_count = jobs[0].fail_count
@@ -202,6 +203,16 @@ class JobPackageBase(object):
     def send_files(self):
         """ Send local files to the platform. """
 
+    def _assign_wrapper_method_to_jobs(self, jobs: List[Job], wrapper_method: str) -> None:
+        """
+        Assign the wrapper method to each job in the list.
+
+        :param jobs: List of jobs.
+        :param wrapper_method: Wrapper method to be assigned.
+        """
+        for job in jobs:
+            job.wrapper_method = wrapper_method
+
     def process_jobs_to_submit(self, job_id: str) -> None:
         for job in self.jobs:
             job.id = str(job_id)
@@ -220,6 +231,9 @@ class JobPackageSimple(JobPackageBase):
         self._job_scripts = {}
         self.export = jobs[0].export
         self.name = jobs[0].name
+
+        # TODO: [ENGINES] Simple jobs may have been in a wrapper previously, so we reset the wrapper method.
+        self._assign_wrapper_method_to_jobs(jobs, None)
 
     def _create_scripts(self, configuration: 'AutosubmitConfig'):
         for job in self.jobs:
@@ -305,8 +319,7 @@ class JobPackageThread(JobPackageBase):
         self._common_script = None
         self.executable = None
 
-        self._wallclock = '00:00'
-        # depends on the type of wrapper
+        self._wallclock = '00:00' # depends on the type of wrapper
 
         self._jobs_resources = jobs_resources
         self._wrapper_factory = self.platform.wrapper # TODO: [ENGINES] This is where the wrapper factory is assigned
@@ -406,6 +419,9 @@ class JobPackageThread(JobPackageBase):
         self.parameters["EXECUTABLE"] = self.executable  # have to look
         self.method = method
         self.is_wrapped = True
+
+        # Assign wrapper method to jobs so that they can be assigned their platform or the wrapper engine later
+        self._assign_wrapper_method_to_jobs(jobs, method)
 
     @property
     def _jobs_scripts(self):
@@ -647,9 +663,10 @@ class JobPackageHorizontal(JobPackageThread):
     """
 
     def __init__(self, jobs: list[Job], dependency: Optional[str] = None, jobs_resources: Optional[dict] = None,
-                 method: str = 'ASThread', configuration: Optional['AutosubmitConfig'] = None, wrapper_section="WRAPPERS"):
+                 method: str = 'ASThread', configuration: Optional['AutosubmitConfig'] = None,
+                 wrapper_section="WRAPPERS", wrapper_info: Optional[list] = None):
         super(JobPackageHorizontal, self).__init__(jobs, dependency, jobs_resources, configuration=configuration,
-                                                   wrapper_section=wrapper_section)
+                                                   wrapper_section=wrapper_section, wrapper_info=wrapper_info, method=method)
         self.method = method
         self._queue = self.queue
         for job in jobs:
@@ -676,17 +693,17 @@ class JobPackageHorizontal(JobPackageThread):
 
 class JobPackageHybrid(JobPackageThread):
     """
-        Class to manage a hybrid (horizontal and vertical) thread-based package of jobs to be submitted by autosubmit
-        """
+    Class to manage a hybrid (horizontal and vertical) thread-based package of jobs to be submitted by autosubmit
+    """
 
     def __init__(self, jobs: list[list[Job]], num_processors: str, total_wallclock, dependency=None,
-                 jobs_resources: Optional[dict] = None, method: str = "ASThread",
-                 configuration: Optional['AutosubmitConfig'] = None, wrapper_section="WRAPPERS"):
+                 jobs_resources: Optional[dict] = None, method: str = "ASThread", configuration: Optional['AutosubmitConfig'] = None,
+                 wrapper_section="WRAPPERS", wrapper_info: Optional[list] = None):
         all_jobs = [item for sublist in jobs for item in sublist]  # flatten list
         if jobs_resources is None:
             jobs_resources = {}
-        super(JobPackageHybrid, self).__init__(all_jobs, dependency, jobs_resources, method,
-                                               configuration=configuration, wrapper_section=wrapper_section)
+        super(JobPackageHybrid, self).__init__(all_jobs, dependency, jobs_resources, method, configuration=configuration, 
+                                               wrapper_section=wrapper_section, wrapper_info=wrapper_info)
         self.jobs_lists = jobs
         self.method = method
         self._num_processors = int(num_processors)
