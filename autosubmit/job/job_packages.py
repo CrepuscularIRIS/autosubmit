@@ -88,7 +88,6 @@ class JobPackageBase(object):
             for job in jobs:
                 if job._platform.name != self._platform.name or job.platform is None:
                     raise Exception('Only one valid platform per package')
-                # TODO: [ENGINES] Here I could assign the wrapper method to the jobs in the package
         except IndexError:
             raise Exception('No jobs given')
         self.fail_count = jobs[0].fail_count
@@ -322,7 +321,7 @@ class JobPackageThread(JobPackageBase):
         self._wallclock = '00:00' # depends on the type of wrapper
 
         self._jobs_resources = jobs_resources
-        self._wrapper_factory = self.platform.wrapper # TODO: [ENGINES] This is where the wrapper factory is assigned
+        self._wrapper_factory = self.platform.wrapper
         self.current_wrapper_section = wrapper_section
         self.inner_retrials = 0
         if not hasattr(self, "_num_processors"):
