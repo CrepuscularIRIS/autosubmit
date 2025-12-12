@@ -231,7 +231,7 @@ class JobPackageSimple(JobPackageBase):
         self.export = jobs[0].export
         self.name = jobs[0].name
 
-        # TODO: [ENGINES] Simple jobs may have been in a wrapper previously, so we reset the wrapper method.
+        # Simple jobs may have been in a wrapper previously, so we reset the wrapper method.
         self._assign_wrapper_method_to_jobs(jobs, None)
 
     def _create_scripts(self, configuration: 'AutosubmitConfig'):
