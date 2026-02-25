@@ -21,7 +21,6 @@ import hashlib
 import locale
 import logging
 import os
-import random
 import re
 import select
 import socket
@@ -37,6 +36,7 @@ from typing import Optional, Union, TYPE_CHECKING, Any
 
 import Xlib.support.connect as xlib_connect
 import paramiko
+from paramiko import SSHConfig
 from paramiko import ProxyCommand
 from paramiko.agent import Agent
 from paramiko.ssh_exception import (SSHException)
@@ -147,10 +147,10 @@ class ParamikoPlatform(Platform):
         self._default_queue = None
         self.job_status: Optional[dict[str, list]] = None
         self._ssh: Optional[paramiko.SSHClient] = None
-        self._ssh_config = None
-        self._ssh_output = None
+        self._ssh_config: Optional['SSHConfig'] = None
+        self._ssh_output: Optional[str] = None
         self._host_config: Optional[dict] = None
-        self._host_config_id = None
+        self._host_config_id: Optional[str] = None
         self.submit_cmd = ""
         self._ftpChannel: Optional[paramiko.SFTPClient] = None
         self.transport: Optional[paramiko.Transport] = None
@@ -376,31 +376,25 @@ class ParamikoPlatform(Platform):
         :param reconnect: Indicates whether to attempt reconnection if the initial connection fails.
         :param log_recovery_process: Specifies if the call is made from the log retrieval process.
         """
+        timeout = 60
+        banner_timeout = 60
         try:
             self._init_local_x11_display()
 
-            is_current_real_user_owner = True if not as_conf else as_conf.is_current_real_user_owner
-
             ssh_config_path: Path = _get_user_config_file(
-                is_current_real_user_owner,
+                True if not as_conf else as_conf.is_current_real_user_owner,
                 self.config.get('AS_ENV_SSH_CONFIG_PATH', None),
                 self.config.get('AS_ENV_CURRENT_USER')
             )
 
             self._ssh_config = _load_ssh_config(ssh_config_path)
-
             self._ssh = _create_ssh_client()
-
             self._host_config = self._ssh_config.lookup(self.host)
-            if "," in self._host_config['hostname']:
-                if reconnect:
-                    self._host_config['hostname'] = random.choice(
-                        self._host_config['hostname'].split(',')[1:])
-                else:
-                    self._host_config['hostname'] = self._host_config['hostname'].split(',')[0]
-            if 'identityfile' in self._host_config:
-                self._host_config_id = self._host_config['identityfile']
+
+            self._host_config_id = None if 'identityfile' not in self._host_config \
+                                        else self._host_config['identityfile']
             port = int(self._host_config.get('port', 22))
+
             if not self.two_factor_auth:
                 # Agent Auth
                 if not self.agent_auth(port):
@@ -409,32 +403,34 @@ class ParamikoPlatform(Platform):
                         self._proxy = paramiko.ProxyCommand(self._host_config['proxycommand'])
                         try:
                             self._ssh.connect(self._host_config['hostname'], port, username=self.user,
-                                              key_filename=self._host_config_id, sock=self._proxy, timeout=60,
-                                              banner_timeout=60)
+                                              key_filename=self._host_config_id, sock=self._proxy, timeout=timeout,
+                                              banner_timeout=banner_timeout)
                         except Exception as e:
                             Log.warning('SSH connect failed, will try again disabling RSA algorithms'
                                         f'sha-256 and sha-512, error: {str(e)}')
                             self._ssh.connect(self._host_config['hostname'], port, username=self.user,
-                                              key_filename=self._host_config_id, sock=self._proxy, timeout=60,
-                                              banner_timeout=60, disabled_algorithms={'pubkeys': ['rsa-sha2-256',
-                                                                                                  'rsa-sha2-512']})
+                                              key_filename=self._host_config_id, sock=self._proxy, timeout=timeout,
+                                              banner_timeout=banner_timeout, disabled_algorithms={
+                                    'pubkeys': ['rsa-sha2-256', 'rsa-sha2-512']})
                     else:
                         try:
                             self._ssh.connect(self._host_config['hostname'], port, username=self.user,
-                                              key_filename=self._host_config_id, timeout=60, banner_timeout=60)
+                                              key_filename=self._host_config_id, timeout=timeout,
+                                              banner_timeout=banner_timeout)
                         except Exception as e:
                             Log.warning(f'SSH connection to {self.user}@{self._host_config["hostname"]} -p {port} '
                                         f'failed (certificate: {self._host_config_id}), will try again '
                                         f'disabling RSA algorithms sha-256 and sha-512, error: {str(e)}')
                             self._ssh.connect(self._host_config['hostname'], port, username=self.user,
-                                              key_filename=self._host_config_id, timeout=60, banner_timeout=60,
+                                              key_filename=self._host_config_id, timeout=timeout,
+                                              banner_timeout=banner_timeout,
                                               disabled_algorithms={'pubkeys': ['rsa-sha2-256', 'rsa-sha2-512']})
                 self.transport = self._ssh.get_transport()
-                self.transport.banner_timeout = 60
+                self.transport.banner_timeout = banner_timeout
             else:
-                Log.warning("2FA is enabled, this is an experimental feature and it may not work as expected")
-                Log.warning("nohup can't be used as the password will be asked")
-                Log.warning("If you are using a token, please type the token code when asked")
+                Log.warning("2FA is enabled, this is an experimental feature and it may not work as expected"
+                            "\nnohup can't be used as the password will be asked"
+                            "\nIf you are using a token, please type the token code when asked")
                 if self.pw is None:
                     self.pw = getpass.getpass(f"Password for {self.name}: ")
                 if self.two_factor_method == "push":
@@ -448,7 +444,7 @@ class ParamikoPlatform(Platform):
                     raise
                 if self.transport.is_authenticated():
                     self._ssh._transport = self.transport
-                    self.transport.banner_timeout = 60
+                    self.transport.banner_timeout = banner_timeout
                 else:
                     self.transport.close()
                     raise SSHException
@@ -710,12 +706,12 @@ class ParamikoPlatform(Platform):
         :param script_names: Script filenames to submit on the remote
             platform.
         :type script_names: list[str]
-        :return: Submitted Slurm job identifiers in submission order.
-        :rtype: list[int]
         :raises AutosubmitError: If the submission command fails or no submit
             output can be parsed.
         :raises AutosubmitCritical: If Slurm reports a critical submission
             failure.
+        :return: Submitted Slurm job identifiers in submission order.
+        :rtype: list[int]
         """
 
         if not script_names:
@@ -1052,7 +1048,7 @@ class ParamikoPlatform(Platform):
         if slurm_error:
             raise AutosubmitError(e_msg, 6000)
 
-    def get_jobid_by_jobname(self, job_name, retries=2):
+    def get_job_id_by_job_name(self, job_name, retries=2):
         """Get job id by job name
 
         :param job_name:
@@ -1061,7 +1057,7 @@ class ParamikoPlatform(Platform):
         :return: job id
         """
         job_ids = ""
-        cmd = self.get_jobid_by_jobname_cmd(job_name)
+        cmd = self.get_job_id_by_job_name_cmd(job_name)
         self.send_command(cmd)
         job_id_name = self.get_ssh_output()
         while len(job_id_name) <= 0 < retries:
@@ -1105,7 +1101,7 @@ class ParamikoPlatform(Platform):
         """
         raise NotImplementedError  # pragma: no cover
 
-    def get_jobid_by_jobname_cmd(self, job_name: str) -> str:
+    def get_job_id_by_job_name_cmd(self, job_name: str) -> str:
         """Returns command to get job id by job name on remote platforms
 
         :param job_name:
@@ -1370,6 +1366,7 @@ class ParamikoPlatform(Platform):
 
     def get_multi_submit_cmd(self, job_scripts: dict) -> str:
         """Gets command to submit all the current active jobs on HPC
+
         :param job_scripts: dict of job names and their info (export, x11_options)
         :return: command to submit all the current active jobs on HPC
         :rtype: str
@@ -1417,6 +1414,7 @@ class ParamikoPlatform(Platform):
     def _construct_final_call(self, script_name: str, pre: str, post: str, x11_options: str):
         """Gets the command to submit a job, for the current platform, with the given parameters.
          This needs to be adapted to each scheduler, the default assumes that is being launched directly.
+
         :param script_name: name of the script to submit
         :type script_name: str
         :param pre: command part to be placed before the script name, e.g. timeout, export, executable
@@ -1431,6 +1429,7 @@ class ParamikoPlatform(Platform):
 
     def get_call(self, script_name, timeout: float, export: str, executable: str, x11_options: str, fail_count: int, sub_queue: str, redirect_out_err: bool = False) -> str:
         """Gets execution command for given job. it builds the command to execute the script on the remote platform.
+
         :param script_name: script to run
         :param timeout: timeout for the execution
         :param export: export command to set environment variables
@@ -1440,6 +1439,7 @@ class ParamikoPlatform(Platform):
         :param sub_queue: alternative queue to run the job, used for some platforms like ECaccess
         :param redirect_out_err: whether to redirect stdout and stderr to files
         :return: command to execute script
+        :rtype: str
         """
         # Some platforms (right now only ECaccess) has a dual queue system, one to run the job and another to submit the job.
         self._set_submit_cmd(sub_queue)
@@ -1462,6 +1462,7 @@ class ParamikoPlatform(Platform):
 
     def get_submitted_job_id(self, output: str, x11: bool = False) -> list[str]:
         """Parses the output of the submit command to get the job ID.
+
         :param output: output of the submit command.
         :param x11: whether the job is an x11 job, which has a different output format.
         :return: job ID of the submitted job.
@@ -1625,7 +1626,7 @@ class ParamikoPlatform(Platform):
             Log.debug(f"Error getting file size for {src}: {str(e)}")
             return None
 
-    def read_file(self, src: str, max_size: int = None) -> Union[bytes, None]:
+    def read_file(self, src: str, max_size: Optional[int] = None) -> Union[bytes, None]:
         """Read file content as bytes. If max_size is set, only the first max_size bytes are read.
 
         :param src: file path
