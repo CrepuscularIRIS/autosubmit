@@ -16,6 +16,8 @@
 - Fix `Jobs.running` to case-insensitive #2916
 - Fixed the wallclock validation error message to display the platform's wallclock time instead of the job time twice #2492
 - Fixed recovery and setstatus for experiments with more than > 32k jobs #2894
+- Fixed HETSIZE whenever it had values bigger than 0 without a `CURRENT_QUEUE` or skipping the order of info #2660
+- Fixed `CPU per task` for new version of autosubmit #2897
 
 **Enhancements:**
 
