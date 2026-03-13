@@ -20,7 +20,7 @@ from ruamel.yaml import YAML
 from ruamel.yaml.scalarstring import PreservedScalarString
 from io import StringIO
 
-from autosubmit.log.log import AutosubmitCritical, Log
+from autosubmit.log.log import Log
 
 
 class FluxYAMLGenerator:
@@ -194,21 +194,15 @@ class FluxYAML(object):
             num_nodes = 0
         elif ntasks > 0:
             nslots = ntasks
-        elif ntasks == 0:
-            nslots = 1
         else:
-            raise AutosubmitCritical(f"The current resource request for {self.job_name} is not accepted \
-                                     when wrapped with the Flux method. If you consider this is a mistake, \
-                                     please report your case to the Autosubmit developers")
+            nslots = 1
 
         # Compose resources
         if num_nodes > 0:
             node = self._compose_node_resource(count=num_nodes, exclusive=exclusive,
                                                mem_per_node_mb=mem_per_node_mb)
-        if nslots > 0:
-            slot = self._compose_slot_resource(label=label, count=nslots)
-        if num_cores > 0:
-            core, memory = self._compose_core_resource(count=num_cores, mem_per_core_mb=mem_per_core_mb)
+        slot = self._compose_slot_resource(label=label, count=nslots)
+        core, memory = self._compose_core_resource(count=num_cores, mem_per_core_mb=mem_per_core_mb)
 
         # Build the resource hierarchy
         slot['with'].append(core)
@@ -259,7 +253,7 @@ class FluxYAML(object):
             count = {
                 'per_slot': count_per_slot,
             }
-        elif count_total > 0:
+        else: # count_total is set
             count = {
                 'total': count_total,
             }

@@ -34,12 +34,13 @@ def test_generate_template():
         'TASKS': '5',
         'MEMORY': '0',
         'MEMORY_PER_TASK': '0',
-        'EXCLUSIVE': False
+        'EXCLUSIVE': 'False'
     }
     generator = FluxYAMLGenerator(parameters)
     assert generator.generate_template("echo hello\n") is not None
     parameters['NODES'] = '0'
     parameters['TASKS'] = '0'
+    parameters['EXCLUSIVE'] = True
     generator = FluxYAMLGenerator(parameters)
     assert generator.generate_template("echo hello\n") is not None
 
