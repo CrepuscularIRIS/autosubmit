@@ -8,6 +8,7 @@
 - Fixed an issue with the ECMWF platform not working with the new online recovery
 - Changed logic in Slurm submission to look for submitted messaged (hotfix) #2886" 
 - Calendar splits: last split boundaries #2866, last split not exported #2099 and splitsize not working at experiment level #2016.
+- Accept local/intranet email addresses in validation #1471
 - Fixed issue overwritting expid and hpcarch default config variables with the ones from the project config #2877
 
 **Enhancements:**
@@ -18,6 +19,7 @@
   crate 0.5, and workflow ro crate 1.0. A new integration test has been
   added to check that we produce valid crates with the `rocrate-validator` #2816
 - Changed Yaml load mode from 'safe' to 'rt' #2851
+- Add issues URL to error message #2888
 
 ### 4.1.16: Postgres (experimental) support, bug fixes, and enhancements
 
