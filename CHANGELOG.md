@@ -13,6 +13,7 @@
 - Added priority and retro-compatibility for etc/autosubmitrc over etc/.autosubmitrc #2312
 - Updated Slurm wallclock truncation, allowing users to use e.g., 01:00:00 correctly #2059
 - Fixed exception trace in AutosubmitCritical and AutosubmitError not being displayed to the user #2109
+- Fixes an issue with `setstatus` calling to hardcoded platform code #2919
 
 **Enhancements:**
 
@@ -24,6 +25,7 @@
 - Changed Yaml load mode from 'safe' to 'rt' #2851
 - Add issues URL to error message #2888
 - Allow multiple filters in `setstatus` command #1250
+- Added batch canceling to the `setstatus` command #2919
 
 ### 4.1.16: Postgres (experimental) support, bug fixes, and enhancements
 
