@@ -243,9 +243,15 @@ class Platform:
 
     @classmethod
     def remove_workers(cls, event_worker: Event) -> None:
-        """Remove the given even worker from the list of workers in this class. """
-        if event_worker in cls.worker_events:
-            cls.worker_events.remove(event_worker)
+        if event_worker is None:
+            return
+        with cls.lock:
+            try:
+                cls.worker_events.remove(event_worker)
+            except ValueError:
+                pass
+            except AttributeError as e:
+                Log.warning(f"The event couldn't be removed, event has an invalid state: \n{str(e)}")
 
     @property
     @autosubmit_parameter(name='current_arch')
@@ -806,14 +812,19 @@ class Platform:
         waits for the process to join with a timeout, and then resets all related variables.
         """
         if self.cleanup_event is not None:
-            self.cleanup_event.set()  # Indicates to old child ( if reachable ) to finish.
-        if self.log_recovery_process is not None:
+            # Indicates to old child ( if reachable ) to finish.
+            self.cleanup_event.set()
+        if self.log_recovery_process and self.log_recovery_process.is_alive():
             # Waits for old child ( if reachable ) to finish. Timeout in case of it being blocked.
+            self.log_recovery_process.terminate()
             self.log_recovery_process.join(timeout=60)
         # Resets everything related to the log recovery process.
         self.recovery_queue = self.ctx.Queue()
         self.log_retrieval_process_active = False
-        self.remove_workers(self.work_event)
+        if self.work_event is not None:
+            self.remove_workers(self.work_event)
+        if self.ctx is None:
+            self.ctx = self.get_mp_context()
         self.work_event = self.ctx.Event()
         self.cleanup_event = self.ctx.Event()
         self.log_recovery_process = self.ctx.Process()
@@ -898,7 +909,7 @@ class Platform:
         """Sends a cleanup signal to the log recovery process if it is alive.
         This function is executed by the atexit module
         """
-        if self.log_recovery_process.is_alive():
+        if self.log_recovery_process and self.log_recovery_process.is_alive():
             self.work_event.clear()
             self.cleanup_event.set()
             self.log_recovery_process.join(timeout=60)
