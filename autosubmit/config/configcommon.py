@@ -37,6 +37,7 @@ from pyparsing import nested_expr
 from ruamel.yaml import YAML
 
 from autosubmit.config.basicconfig import BasicConfig
+from autosubmit.database.db_common import get_experiment_description
 from autosubmit.config.yamlparser import YAMLParserFactory
 from autosubmit.log.log import Log, AutosubmitCritical, AutosubmitError
 
@@ -173,14 +174,6 @@ class AutosubmitConfig(object):
         )
         return str(dir_templates)
 
-    def get_x11(self, section: str) -> str:
-        """Active X11 for this section
-        :param section: job type
-        :type section: str
-        :return: false/true
-        :rtype: str
-        """
-        return str(self.get_section([section, 'X11'], "false")).lower()
 
     def get_section(self, section: list[str], d_value: Union[str, Any] = "", must_exists=False) -> str:
         """Gets any section.
@@ -229,79 +222,10 @@ class AutosubmitConfig(object):
         """
         return self.jobs_data.get(section, {}).get('WCHUNKINC', "")
 
-    def get_synchronize(self, section: str) -> str:
-        """Gets wallclock for the given job type.
-
-        :param section: job type
-        :type section: str
-        :return: wallclock time
-        :rtype: str
-        """
-        return self.get_section([section, 'SYNCHRONIZE'], "")
-
-    def get_processors(self, section: str) -> str:
-        """Gets processors needed for the given job type.
-
-        :param section: job type
-        :type section: str
-        :return: wallclock time
-        :rtype: str
-        """
-        return str(self.get_section([section, 'PROCESSORS'], 1))
-
-    def get_threads(self, section: str) -> str:
-        """Gets threads needed for the given job type.
-
-        :param section: job type
-        :type section: str
-        :return: threads needed
-        :rtype: str
-        """
-
-        return str(self.get_section([section, 'THREADS'], 1))
-
-    def get_tasks(self, section: str) -> str:
-        """Gets tasks needed for the given job type.
-
-        :param section: job type
-        :type section: str
-        :return: tasks (processes) per host
-        :rtype: str
-        """
-        return str(self.get_section([section, 'TASKS'], ""))
-
-    def get_scratch_free_space(self, section: str) -> int:
-        """Gets scratch free space needed for the given job type.
-
-        :param section: job type
-        :type section: str
-        :return: percentage of scratch free space needed
-        :rtype: int
-        """
-        return int(self.get_section([section, 'SCRATCH_FREE_SPACE'], ""))
-
-    def get_memory(self, section: str) -> str:
-        """Gets memory needed for the given job type.
-
-        :param section: job type
-        :type section: str
-        :return: memory needed
-        :rtype: str
-        """
-        return str(self.get_section([section, 'MEMORY'], ""))
-
-    def get_memory_per_task(self, section: str) -> str:
-        """Gets memory per task needed for the given job type.
-
-        :param section: job type
-        :type section: str
-        :return: memory per task needed
-        :rtype: str
-        """
-        return str(self.get_section([section, 'MEMORY_PER_TASK'], ""))
 
     def get_current_user(self, section: str) -> str:
         """Returns the user to be changed from platform config file.
+        This function is used by the autosubmit API.
 
         :return: migrate user to
         :rtype: str
@@ -310,22 +234,27 @@ class AutosubmitConfig(object):
 
     def get_current_host(self, section: str) -> str:
         """Returns the user to be changed from platform config file.
+        This function might be used for autosubmit API after complete migration of `AutosubmitConfigParser`.
 
         :return: migrate user to
         :rtype: str
         """
         return self.get_section([section, 'HOST'], "")
 
+
     def get_current_project(self, section: str) -> str:
         """Returns the project to be changed from platform config file.
+        This function is used by the autosubmit API.
 
         :return: migrate user to
         :rtype: str
         """
         return self.get_section([section, 'PROJECT'], "")
 
+
     def set_new_user(self, section: str, new_user: str) -> None:
         """Sets new user for given platform.
+        This function is used by the autosubmit API.
 
         :param new_user:
         :param section: platform name
@@ -354,8 +283,11 @@ class AutosubmitConfig(object):
         open(self._platforms_parser_file, 'w').write(content)
         open(self._platforms_parser_file, 'a').write(content_to_mod)
 
+
     def set_new_host(self, section: str, new_host: str) -> None:
         """Sets new host for given platform
+        This function might be used for autosubmit API after complete migration of `AutosubmitConfigParser`.
+
         :param new_host:
         :param section: platform name
         :type: str
@@ -382,8 +314,11 @@ class AutosubmitConfig(object):
         open(self._platforms_parser_file, 'w').write(content)
         open(self._platforms_parser_file, 'a').write(content_to_mod)
 
+
     def set_new_project(self, section: str, new_project: str) -> None:
         """Sets new project for given platform
+        This function is used by the autosubmit API.
+
         :param new_project:
         :param section: platform name
         :type: str
@@ -410,16 +345,6 @@ class AutosubmitConfig(object):
         open(self._platforms_parser_file, 'w').write(content)
         open(self._platforms_parser_file, 'a').write(content_to_mod)
 
-    def get_custom_directives(self, section: str) -> str:
-        """Gets custom directives needed for the given job type.
-
-        :param section: job type
-        :type section: str
-        :return: custom directives needed
-        :rtype: str
-        """
-        directives = self.get_section([section, 'CUSTOM_DIRECTIVES'], "")
-        return directives
 
     def show_messages(self) -> bool:
 
@@ -477,7 +402,7 @@ class AutosubmitConfig(object):
                     normalized_data[normalized_key] = val
         return normalized_data
 
-    def deep_update(self, unified_config, new_dict):
+    def deep_update(self, unified_config: dict, new_dict: dict) -> dict:
         """Update a nested dictionary or similar mapping.
         Modify ``source`` in place.
         """
@@ -522,10 +447,8 @@ class AutosubmitConfig(object):
         if "HPCARCH" in default_section:
             data_fixed["DEFAULT"]["HPCARCH"] = default_section["HPCARCH"].upper()
         if "CUSTOM_CONFIG" in default_section:
-            try:
+            with suppress(Exception):
                 data_fixed["DEFAULT"]["CUSTOM_CONFIG"] = self.convert_list_to_string(default_section["CUSTOM_CONFIG"])
-            except Exception:
-                pass
 
     @staticmethod
     def _normalize_jobs_in_wrapper(
@@ -541,7 +464,7 @@ class AutosubmitConfig(object):
         :param wrapper: The name of the wrapper being normalized.
         :param wrapper_data: The data dictionary for the specific wrapper.
         :param job_sections: The valid job section names to check against.
-        :param raise_exception: If true, raise exception on errors. It is only True after all data is loaded.
+        :param raise_exception: If true, raise an exception on errors. It is only True after all data is loaded.
         :return: None
         """
         jobs_in_wrapper = wrapper_data.get("JOBS_IN_WRAPPER", None)
@@ -970,7 +893,7 @@ class AutosubmitConfig(object):
         if in_the_end:
             dynamic_variables.update(self.special_dynamic_variables)
         if parameters is None:
-            parameters = self.deep_parameters_export(self.experiment_data, self.default_parameters)
+            parameters = self.deep_parameters_export(self.experiment_data)
 
         if dict_keys_type == '':
             dict_keys_type = self.check_dict_keys_type(parameters)
@@ -1305,7 +1228,8 @@ class AutosubmitConfig(object):
             platform_wallclock = wallclock_per_platform.get(job_data.get("PLATFORM", ""), default_wallclock)
             total_seconds = _calculate_wallclock(job_data.get("WALLCLOCK", "00:01"))
             if total_seconds > platform_wallclock:
-                err_msg += f"Job {job_name} has a wallclock {total_seconds}s time greater than the platform's {total_seconds}s wallclock time\n"
+                err_msg += (f"Job {job_name} has a wallclock value of {total_seconds}s, which is greater than "
+                            f"the platform's {platform_wallclock}s wallclock time\n")
         return err_msg
 
     def validate_jobs_conf(self) -> str:
@@ -1864,6 +1788,8 @@ class AutosubmitConfig(object):
                 starter_conf = self.unify_conf(starter_conf, self.load_config_file(starter_conf, Path(filename)))
             starter_conf = self.load_as_env_variables(starter_conf)
             starter_conf = self.load_common_parameters(starter_conf)
+            db_parameters = self._load_database_parameters()
+            self.deep_update(starter_conf, db_parameters)
             self.starter_conf = starter_conf
             # Same data without the minimal config ( if any ), need to be here due to current_loaded_files variable
             non_minimal_conf = {}
@@ -2101,9 +2027,9 @@ class AutosubmitConfig(object):
         return experiment_data
 
     @staticmethod
-    def deep_parameters_export(data, default_parameters):
+    def deep_parameters_export(data):
         """Export all variables of this experiment.
-        Resultant format will be Section.{subsections1...subsectionN} = Value.
+        The resultant format will be Section.{subsections1...subsectionN} = Value.
         In other words, it plain the dictionary into one level.
         """
         parameters_dict = dict()
@@ -2120,12 +2046,31 @@ class AutosubmitConfig(object):
 
         return parameters_dict
 
+    def _load_database_parameters(self) -> dict:
+        """Load data from the database to be exported in the parameters for jobs."""
+        # NOTE: at the moment this is the only bit of data loaded. If we need to load more,
+        #       it might be a good idea to think about a. better organizing the data layout,
+        #       b. using a single query instead of multiple, c. caching.
+        experiment_description: Union[str, list[list[str]]] = get_experiment_description(self.expid)
+        if experiment_description and experiment_description[0] and experiment_description[0][0]:
+            experiment_description = experiment_description[0][0]
+        else:
+            experiment_description = ''
+
+        return {
+            'DEFAULT': {
+                'DESCRIPTION': experiment_description
+            }
+        }
+
     def load_parameters(self):
         """Load all experiment data
         :return: a dictionary containing tuples [parameter_name, parameter_value]
         :rtype: dict
         """
-        return self.deep_parameters_export(self.experiment_data, self.default_parameters)
+        db_parameters = self._load_database_parameters()
+        self.deep_update(self.experiment_data, db_parameters)
+        return self.deep_parameters_export(self.experiment_data)
 
     def load_platform_parameters(self):
         """Load parameters from platform config files.
@@ -2850,7 +2795,7 @@ class AutosubmitConfig(object):
                 (branch is not None and len(str(branch)) > 0) or (commit is not None and len(str(commit)) > 0))
 
     def parse_githooks(self) -> None:
-        """Parse githooks section in configuration file."""
+        """Parse githooks section in the configuration file."""
         proj_dir = os.path.join(
             BasicConfig.LOCAL_ROOT_DIR, self.expid, BasicConfig.LOCAL_PROJ_DIR)
         # get project_name
@@ -2877,7 +2822,7 @@ class AutosubmitConfig(object):
 
     @staticmethod
     def get_parser(parser_factory, file_path):
-        """Gets parser for given file.
+        """Gets parser for the given file.
 
         :param parser_factory:
         :param file_path: path to file to be parsed
@@ -2928,4 +2873,17 @@ class AutosubmitConfig(object):
         for wrapper in self.experiment_data.get("WRAPPERS", {}).values():
             if isinstance(wrapper, dict) and section in wrapper.get("JOBS_IN_WRAPPER", []):
                 return wrapper
+        return {}
+    
+    def get_cpmip_thresholds(self, job_section: str) -> dict:
+        """Returns the CPMIP thresholds for a given job section.
+
+        :param job_section: job section
+        :type job_section: str
+        :return: CPMIP thresholds
+        :rtype: dict
+        """
+        thresholds = self.jobs_data.get(job_section, {}).get("CPMIP_THRESHOLDS", {})
+        if isinstance(thresholds, dict):
+            return thresholds
         return {}

@@ -12,6 +12,11 @@
 - Set PROJECT_TYPE, PROJECT_DESTINATION and CUSTOM_CONFIG for experiments without minimal configuration #2864
 - Added priority and retro-compatibility for etc/autosubmitrc over etc/.autosubmitrc #2312
 - Updated Slurm wallclock truncation, allowing users to use e.g., 01:00:00 correctly #2059
+- Fixed exception trace in AutosubmitCritical and AutosubmitError not being displayed to the user #2109
+- Fix `Jobs.running` to case-insensitive #2916
+- Fixed the wallclock validation error message to display the platform's wallclock time instead of the job time twice #2492
+- Fixed recovery and setstatus for experiments with more than > 32k jobs #2894
+- Removed invalid message about the template script showing the error with a difference of ~5 lines #2962
 - Fixed issue overwritting expid and hpcarch default config variables with the ones from the project config #2877
 
 **Enhancements:**
@@ -24,6 +29,11 @@
 - Changed Yaml load mode from 'safe' to 'rt' #2851
 - Add issues URL to error message #2888
 - Allow multiple filters in `setstatus` command #1250
+- Allow filtering by section and split in the `ft` command #2910
+- Improved profiler adding tracing and stopping capabilities #2933
+- Commands `setstatus, create and recovery` do not display the plot by default #1347
+- Creation and modification dates are now timezone-aware in the `job_data` table #2943
+- Added `DEFAULT.DESCRIPTION` from the database into the list of job parameters #2857
 
 ### 4.1.16: Postgres (experimental) support, bug fixes, and enhancements
 

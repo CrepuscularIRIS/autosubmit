@@ -499,3 +499,104 @@ def test_load_custom_config(autosubmit_config, tmp_path) -> None:
     assert data_pre["JOBS"]["DO_NOTHING"]["SCRIPT"] == "sleep 20"
 
     assert data_pre is not data_post
+    
+
+@pytest.mark.parametrize('experiment_data, expected', 
+    [
+        (
+            {
+                'JOBS': {
+                    'SIM': {
+                        'CPMIP_THRESHOLDS': {
+                            'SYPD':{
+                                'THRESHOLD': 5.0,
+                                'COMPARISON': 'greater_than',
+                                '%_ACCEPTED_ERROR': 10
+                            }
+                        }
+                    }
+                }
+            }, {'SYPD':{ 'THRESHOLD': 5.0, 'COMPARISON': 'greater_than', '%_ACCEPTED_ERROR': 10}}
+        ),
+        (
+            {
+                'JOBS': {
+                    'SIM': {}
+                }
+            }, {}
+        ),
+        (
+            {
+                'JOBS': {
+                    'SIM': {
+                        'CPMIP_THRESHOLDS': {
+                            'not_a_dict'
+                        }
+                    }
+                }
+            }, {}
+        ),
+    ], 
+    ids=[
+        'valid_thresholds',
+        'no_thresholds',
+        'invalid_thresholds'
+    ])
+def test_get_cpmip_thresholds_different_cases(autosubmit_config, experiment_data, expected):
+    as_conf = autosubmit_config(expid='a000', experiment_data=experiment_data)
+    thresholds = as_conf.get_cpmip_thresholds('SIM')
+    assert thresholds == expected
+
+
+def test_validate_wallclock(autosubmit_config: 'AutosubmitConfigFactory'):
+    """Test should succeed"""
+    as_conf: AutosubmitConfig = autosubmit_config(
+        expid="a000",
+        experiment_data={
+            "PLATFORMS": {
+                "MARENOSTRUM5": {
+                    "MAX_WALLCLOCK": "2:00"
+                },
+            },
+            "DEFAULT": {"HPCARCH": "MARENOSTRUM5"},
+            "CONFIG": {
+                "JOB_WALLCLOCK": "2:00"
+            },
+            "JOBS": {
+                "AQUA_ANALYSIS": {
+                    "PLATFORM": "MARENOSTRUM5",
+                    "WALLCLOCK": "2:00"
+                }
+            },
+        },
+    )
+
+    res = as_conf.validate_wallclock()
+    assert res == ""
+
+    
+def test_validate_wallclock_errors(autosubmit_config: 'AutosubmitConfigFactory'):
+    """Test should produce an error that the job WALLCLOCK is greater than the platform MAX_WALLCLOCK"""
+    as_conf: AutosubmitConfig = autosubmit_config(
+        expid="a000",
+        experiment_data={
+            "PLATFORMS": {
+                "MARENOSTRUM5": {
+                    "MAX_WALLCLOCK": "1:00"
+                },
+            },
+            "DEFAULT": {"HPCARCH": "MARENOSTRUM5"},
+            "CONFIG": {
+                "JOB_WALLCLOCK": "2:00"
+            },
+            "JOBS": {
+                "AQUA_ANALYSIS": {
+                    "PLATFORM": "MARENOSTRUM5",
+                    "WALLCLOCK": "2:00"
+                }
+            },
+        },
+    )
+
+    res = as_conf.validate_wallclock()
+    assert res == "Job AQUA_ANALYSIS has a wallclock value of 7200.0s, which is greater than the platform's 3600.0s wallclock time\n"

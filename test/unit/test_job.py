@@ -170,7 +170,7 @@ class TestJob:
         assert initial_fail_count + 1 == incremented_fail_count
 
     @patch('autosubmit.config.basicconfig.BasicConfig')
-    def test_header_tailer(self, mocked_global_basic_config: Mock):
+    def test_header_tailer(self, mocked_global_basic_config: Mock, mocker):
         """Test if header and tailer are being properly substituted onto the final .cmd file without
         a bunch of mocks
 
@@ -350,7 +350,6 @@ CONFIG:
                         config.reload(True)
 
                         # act
-
                         parameters = config.load_parameters()
                         joblist_persistence = JobListPersistencePkl()
 
@@ -1108,11 +1107,12 @@ def test_recover_last_log_name(tmpdir, test_with_logfiles, file_timestamp_greate
     assert job.local_logs[1] == str(expected_local_logs[1])
 
 
-@pytest.mark.parametrize('experiment_data, attributes_to_check', [(
+@pytest.mark.parametrize('experiment_data, attributes_to_check', [
+    (
         {
             'JOBS': {
                 'RANDOM-SECTION': {
-                    'FILE': "test.sh",
+                    'FILE': 'test.sh',
                     'PLATFORM': 'DUMMY_PLATFORM',
                     'NOTIFY_ON': 'COMPLETED',
                 },
@@ -1127,12 +1127,82 @@ def test_recover_last_log_name(tmpdir, test_with_logfiles, file_timestamp_greate
             'LOCAL_ROOT_DIR': 'dummy_rootdir',
         },
         {'notify_on': ['COMPLETED']}
-)])
+    ),
+    (
+        {
+            'JOBS': {
+                'RANDOM-SECTION': {
+                    'FILE': 'test.sh',
+                    'PLATFORM': 'DUMMY_PLATFORM',
+                    'CPMIP_THRESHOLDS': {
+                        'SYPD': {
+                            'THRESHOLD': 5.0,
+                            'COMPARISON': 'greater_than',
+                            '%_ACCEPTED_ERROR': 10,
+                        }
+                    },
+                },
+            },
+        },
+        {
+            'cpmip_thresholds': {
+                'SYPD': {
+                    'THRESHOLD': 5.0,
+                    'COMPARISON': 'greater_than',
+                    '%_ACCEPTED_ERROR': 10,
+                }
+            }
+        }
+    ),
+    (
+        {
+            'JOBS': {
+                'RANDOM-SECTION': {
+                    'FILE': 'test.sh',
+                    'PLATFORM': 'DUMMY_PLATFORM',
+                },
+            },
+        },
+        {'cpmip_thresholds': {}}
+    ),
+    (
+        {
+            'EXPERIMENT': {
+                'CHUNKSIZE': 3,
+                'CHUNKSIZEUNIT': 'MONTH',
+            },
+            'JOBS': {
+                'RANDOM-SECTION': {
+                    'FILE': 'test.sh',
+                    'PLATFORM': 'DUMMY_PLATFORM',
+                },
+            },
+        },
+        {'chunk_size': 3, 'chunk_size_unit': 'month'}
+    ),
+    (
+        {
+            'JOBS': {
+                'RANDOM-SECTION': {
+                    'FILE': 'test.sh',
+                    'PLATFORM': 'DUMMY_PLATFORM',
+                },
+            },
+        },
+        {'chunk_size': 1, 'chunk_size_unit': ''}
+    ),
+], ids=[
+    'notify_on_attribute',
+    'cpmip_thresholds_from_config', # Expected to be loaded when present in the config.
+    'empty_cpmip_thresholds_when_missing', # Expected to be empty when not present in the config.
+    'chunk_metadata_from_experiment_defaults', # Expected to be loaded from experiment config when present.
+    'chunk_metadata_when_missing', # Expected to have default values when chunk metadata is missing in the config
+])
 def test_update_parameters_attributes(autosubmit_config, experiment_data, attributes_to_check):
     job, _, _ = create_job_and_update_parameters(autosubmit_config, experiment_data)
-    for attr in attributes_to_check:
+    for attr, expected in attributes_to_check.items():
         assert hasattr(job, attr)
-        assert getattr(job, attr) == attributes_to_check[attr]
+        assert getattr(job, attr) == expected
 
 
 @pytest.mark.parametrize('custom_directives, test_type, result_by_lines', [
@@ -2227,3 +2297,14 @@ def test_retrieve_logfiles(local, mocker, output):
     job.platform.check_file_exists = mocker.MagicMock(return_value=True)
     job.retrieve_logfiles()
     assert job.log_recovered
+
+
+def test_case_insensitive_running_parameter(autosubmit_config):
+    """Test that the ``running`` parameter is case-insensitive."""
+    as_conf = autosubmit_config(
+        _EXPID, {"JOBS": {"A": {"FILE": "a", "PLATFORM": "local", "RUNNING": "ONCE"}}}
+    )
+    job = Job(_EXPID, "1", status=Status.WAITING, priority=0, loaded_data=None)
+    job.section = "A"
+    job.update_dict_parameters(as_conf)
+    assert job.running == "once"
