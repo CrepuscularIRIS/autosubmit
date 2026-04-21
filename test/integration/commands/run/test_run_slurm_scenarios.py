@@ -169,8 +169,9 @@ def test_run_uninterrupted(
     # Check and display results
     run_tmpdir = Path(as_conf.basic_config.LOCAL_ROOT_DIR)
 
-    db_check_list = _check_db_fields(run_tmpdir, expected_db_entries, final_status, as_exp.expid)
+    db_check_list = _check_db_fields(run_tmpdir, expected_db_entries, final_status, as_exp.expid, wrapper_type=wrapper_type)
     e_msg = f"Current folder: {str(run_tmpdir)}\n"
+    e_msg += f"job_data file: {Path(BasicConfig.JOBDATA_DIR)}/job_data_{as_exp.expid}.db\n"
     files_check_list = _check_files_recovered(as_conf, log_dir, expected_files=expected_db_entries * 2)
     for check, value in db_check_list.items():
         if not value:
@@ -849,3 +850,98 @@ def test_inspect_wrappers(tmp_path, autosubmit_exp: 'AutosubmitExperimentFixture
     templates_generated = [t for t in templates_dir.glob(f"{exp.expid}*.cmd")]
 
     assert len(templates_generated) == 1
+
+
+@pytest.mark.ssh
+@pytest.mark.slurm
+@pytest.mark.docker
+@pytest.mark.parametrize("jobs_data,final_status", [
+    # Failure
+    (dedent("""\
+    CONFIG:
+        SAFETYSLEEPTIME: 0
+    EXPERIMENT:
+        NUMCHUNKS: '2'
+    JOBS:
+        job:
+            SCRIPT: |
+                echo "Hello World with id=Success"
+            PLATFORM: TEST_SLURM
+            RUNNING: chunk
+            wallclock: 00:01
+            retrials: 1  
+    """), "Success"),
+], ids=["Create -> Run Completed -> Create -> Run Completed"])
+def test_rerun_expid(
+        autosubmit_exp,
+        general_data,
+        jobs_data,
+        final_status,
+        slurm_server
+):
+    yaml = YAML(typ='rt')
+    jobs_data_yaml = yaml.load(jobs_data)
+    as_exp = autosubmit_exp(experiment_data=general_data | jobs_data_yaml, include_jobs=False, create=True)
+    as_conf = as_exp.as_conf
+    as_conf.set_last_as_command('run')
+
+    exit_code = as_exp.autosubmit.run_experiment(as_exp.expid)
+    _assert_exit_code(final_status, exit_code)
+    _assert_exit_code("SUCCESS", exit_code)
+
+    as_exp.autosubmit.create(as_exp.expid, noplot=True, hide=False, force=True, check_wrappers=False)
+    exit_code = as_exp.autosubmit.run_experiment(as_exp.expid)
+    _assert_exit_code("SUCCESS", exit_code)
+
+
+@pytest.mark.ssh
+@pytest.mark.slurm
+@pytest.mark.docker
+@pytest.mark.parametrize("jobs_data,final_status", [
+    (dedent("""\
+    CONFIG:
+        SAFETYSLEEPTIME: 0
+    EXPERIMENT:
+        NUMCHUNKS: '2'
+    JOBS:
+        job:
+            SCRIPT: |
+                print("Hello World with id=Success")
+            PLATFORM: TEST_SLURM
+            RUNNING: chunk
+            wallclock: 00:01
+            retrials: 1
+            type: python3
+    """), "COMPLETED"),
+    (dedent("""\
+    CONFIG:
+        SAFETYSLEEPTIME: 0
+    EXPERIMENT:
+        NUMCHUNKS: '2'
+    JOBS:
+        job:
+            SCRIPT: |
+                raise RuntimeError("Intentional failure")
+            PLATFORM: TEST_SLURM
+            RUNNING: chunk
+            wallclock: 00:01
+            retrials: 1
+            type: python3
+    """), "FAILED"),
+], ids=["Python3 script succeeds", "Python3 script fails"])
+def test_run_python3_job(
+        autosubmit_exp,
+        general_data,
+        jobs_data,
+        final_status,
+        slurm_server
+):
+    """Run a job using python3 script type and assert the expected final status."""
+    yaml = YAML(typ='rt')
+    jobs_data_yaml = yaml.load(jobs_data)
+    as_exp = autosubmit_exp(experiment_data=general_data | jobs_data_yaml, include_jobs=False, create=True)
+    as_conf = as_exp.as_conf
+    as_conf.set_last_as_command('run')
+
+    exit_code = as_exp.autosubmit.run_experiment(as_exp.expid)
+    _assert_exit_code(final_status, exit_code)

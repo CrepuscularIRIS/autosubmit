@@ -17,6 +17,7 @@
 - Fixed the wallclock validation error message to display the platform's wallclock time instead of the job time twice #2492
 - Fixed recovery and setstatus for experiments with more than > 32k jobs #2894
 - Removed invalid message about the template script showing the error with a difference of ~5 lines #2962
+- Fix queuing time for the first vertical job
 - Fixed issue overwritting expid and hpcarch default config variables with the ones from the project config #2877
 
 **Enhancements:**
@@ -30,10 +31,15 @@
 - Add issues URL to error message #2888
 - Allow multiple filters in `setstatus` command #1250
 - Allow filtering by section and split in the `ft` command #2910
+- Improved profiler adding tracing and stopping capabilities  #2933
+- Commands `setstatus, create and recovery` do not display tre plot by default #1347
+- Improved submission readability, performance and logic flow #2939
 - Improved profiler adding tracing and stopping capabilities #2933
-- Commands `setstatus, create and recovery` do not display the plot by default #1347
 - Creation and modification dates are now timezone-aware in the `job_data` table #2943
 - Added `DEFAULT.DESCRIPTION` from the database into the list of job parameters #2857
+- Every YAML file loaded is now printed in the debug log (use -lc DEBUG in the
+  command line if you want this) #2879
+- Allow to set AS variables as lowercase/uppercase (,,/^^) #2504
 
 ### 4.1.16: Postgres (experimental) support, bug fixes, and enhancements
 

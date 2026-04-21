@@ -655,24 +655,25 @@ class AutosubmitConfig(object):
                     self.convert_list_to_string(data[key])
         return data
 
-    def load_config_file(self, current_folder_data, yaml_file, load_misc=False):
-        """Load a config file and parse it
-        :param current_folder_data: current folder data
-        :param yaml_file: yaml file to load
-        :param load_misc: Whether to load misc files or not
-        :return: unified config file
-        """
+    def load_config_file(self, current_folder_data: dict, yaml_file: Path, load_misc=False) -> dict:
+        """Load and parse YAML configuration files.
 
-        # check if path is file o folder
-        # load yaml file with ruamel.yaml
+        :param current_folder_data: Current configuration to be updated.
+        :param yaml_file: A YAML file to include to the current configuration.
+        :param load_misc: Whether to load the ``AS_MISC`` key and children values or no.
+        :return: The result configuration data.
+        """
+        Log.debug(f"Loading YAML: {yaml_file}")
         new_file = AutosubmitConfig.get_parser(self.parser_factory, yaml_file)
-        new_file.data = self.normalize_variables(
-            new_file.data.copy(), must_exists=False
-        )  # TODO Figure out why this .copy is needed
-        if new_file.data.get("DEFAULT", {}).get("CUSTOM_CONFIG", None) is not None:
-            new_file.data["DEFAULT"]["CUSTOM_CONFIG"] = self.convert_list_to_string(
-                new_file.data["DEFAULT"]["CUSTOM_CONFIG"]
-            )
+        # TODO Figure out why this .copy is needed
+        new_file.data = self.normalize_variables(new_file.data.copy(), must_exists=False)
+        custom_config = new_file.data.get("DEFAULT", {}).get("CUSTOM_CONFIG", None)
+        if custom_config is not None:
+            new_file.data["DEFAULT"]["CUSTOM_CONFIG"] = self.convert_list_to_string(custom_config)
+        # TODO: This was a bit confusing. I thought initially that this meant if ``load_misc``, then we would
+        #       load the miscellaneous file/key. But in reality, I believe this means if ``load_misc``, and
+        #       we still don't have ``AS_MISC``, then we will add the given YAML file to the list of
+        #       ``misc_files``. It might be simpler to have a separate function for this, or append directly.
         if new_file.data.get("AS_MISC", False) and not load_misc:
             self.misc_files.append(yaml_file)
             new_file.data = {}
@@ -920,7 +921,7 @@ class AutosubmitConfig(object):
         :returns: A tuple containing the dynamic variables, the regex pattern, and the start index.
         :rtype: tuple
         """
-        return copy.deepcopy(self.dynamic_variables), '%[a-zA-Z0-9_.-]*%', 1
+        return copy.deepcopy(self.dynamic_variables), "%[a-zA-Z0-9_.-]*(\^\^|,,)?%", 1
 
     def _process_dynamic_variables(
             self,
@@ -1029,7 +1030,7 @@ class AutosubmitConfig(object):
         for i, key in enumerate(filter(None, keys)):
             matches = list(re.finditer(pattern, key, flags=re.IGNORECASE))[::-1]
             if in_the_end and "^" in key:
-                pattern_special_variables = '%\^[a-zA-Z0-9_.-]*%'
+                pattern_special_variables = "%\^[a-zA-Z0-9_.-]*(\^\^|,,)?%"
                 matches.extend(list(re.finditer(pattern_special_variables, key, flags=re.IGNORECASE))[::-1])
             for match in matches:
                 value = self._get_substituted_value(key, match, parameters, start_long, dict_keys_type)
@@ -1051,7 +1052,7 @@ class AutosubmitConfig(object):
             parameters: dict[str, Any],
             start_long: int,
             dict_keys_type: str
-    ) -> str:
+    ) -> Optional[str]:
         """
         Get the substituted value for a dynamic variable in the key.
 
@@ -1071,14 +1072,29 @@ class AutosubmitConfig(object):
         rest_of_key_start = key[:match.start()]
         rest_of_key_end = key[match.end():]
         key_parts = key[match.start():match.end()]
+        param = parameters
+        upper_validate, lower_validate = False, False
+
+        if key_parts.endswith("^^%"):
+            key_parts = key_parts.replace("^^", "")
+            upper_validate = True
+        if key_parts.endswith(",,%"):
+            key_parts = key_parts.replace(",,", "")
+            lower_validate = True
+
         key_parts = key_parts[start_long:-1].split(".") if "." in key_parts and dict_keys_type != "long" else [
             key_parts[start_long:-1]]
-        param = parameters
+
         for k in key_parts:
             k = k.strip("^")
             param = param.get(k.upper(), {})
             if isinstance(param, int):
                 param = str(param)
+            if isinstance(param, str):
+                if upper_validate:
+                    param = param.upper()
+                if lower_validate:
+                    param = param.lower()
         return str(rest_of_key_start) + str(param) + str(rest_of_key_end) if param else None
 
     def _update_parameters(
@@ -1648,7 +1664,7 @@ class AutosubmitConfig(object):
             current_data_aux = self.substitute_dynamic_variables(current_data_aux)
             filename = Path(current_data_aux["AS_TEMP"]["FILENAME_TO_LOAD"])
             if not filename.exists() and "%" not in str(filename):
-                Log.warning(f"Yaml file {filename} not found")
+                Log.warning(f"YAML file not found: {filename}")
             if filename.exists() and str(filename) not in self.current_loaded_files:
                 # Check if this file is already loaded. If not, load it
                 self.current_loaded_files[str(filename)] = filename.stat().st_mtime
@@ -1837,6 +1853,10 @@ class AutosubmitConfig(object):
             self.load_workflow_commit()
             self.dynamic_variables = {}
             self.set_default_parameters()
+
+        Log.result('YAML configuration loaded:')
+        for f in self.current_loaded_files:
+            Log.result(f'  {f}')
 
     def set_default_parameters(self) -> None:
         """Sets the default parameters for the experiment."""
