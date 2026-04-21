@@ -1236,7 +1236,8 @@ class AutosubmitConfig(object):
 
     def _validate_experiment_conf(self) -> str:
         """Validate the experiment configuration."""
-        if self.get_chunk_ini() > self.get_num_chunks():
+        chunks = self.experiment_data.get("CONFIG", {}).get("CHUNKS", None)
+        if chunks and chunks.isdigit() and self.get_chunk_ini() > self.get_num_chunks():
             return f"Chunk_ini value ({self.get_chunk_ini()}) cannot be greater than num_chunks value ({self.get_num_chunks()})"
         return ""
 
